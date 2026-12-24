@@ -1,0 +1,87 @@
+name: containerd-bounded-pulls-11mins
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a kind cluster with containerd
+        uses: helm/kind-action@v1.15.1
+        with:
+          cluster_name: kind-${{ github.run_id }}
+          kubectl_version: "v1.36.2"
+          node_image: "kindest/node:v1.32.2"
+          config: ./hack/ci/containerd-cluster-conf.yaml
+      - name: Install private registry
+        run: ./hack/ci/setup_private_registry.sh
+      - name: Build image
+        run: ./hack/ci/build.sh
+      - name: Set image version
+        run: |
+          echo "VALUE_FILE=charts/warm-metal-csi-driver/values.yaml" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "HELM_NAME=wm-csi-integration-tests" >> "$GITHUB_ENV"
+      - name: Install the CSI Driver
+        run: |
+          helm install ${HELM_NAME} charts/warm-metal-csi-driver -n kube-system \
+            -f ${VALUE_FILE} \
+            --set csiPlugin.image.tag=${IMAGE_TAG} \
+            --set maxConcurrentImagePulls=2 \
+            --wait \
+            --debug
+      - name: Verify CSI Driver Pods
+        if: always()
+        run: |
+          echo "=== CSI Driver Pods Status ==="
+          kubectl get pods -n kube-system -l component=nodeplugin -o wide
+          echo ""
+          echo "=== CSI Driver Pod Details ==="
+          kubectl describe pods -n kube-system -l component=nodeplugin
+          echo ""
+          echo "=== CSI Driver Pod Logs ==="
+          for pod in $(kubectl get pods -n kube-system -l component=nodeplugin -o name); do
+            echo "Logs for $pod:"
+            kubectl logs -n kube-system $pod --all-containers --tail=100 || true
+          done
+      - name: Run integration Tests
+        run: ./hack/ci/test.sh
+      - name: Debug Driver and Test Status
+        if: always()
+        run: |
+          echo "=== Failed Job Details ==="
+          kubectl get jobs -o wide
+          kubectl describe jobs
+          echo ""
+          echo "=== Pod Status ==="
+          kubectl get pods -o wide
+          echo ""
+          echo "=== Failed Pod Details ==="
+          for pod in $(kubectl get pods --field-selector=status.phase!=Succeeded,status.phase!=Running -o name); do
+            echo "Details for $pod:"
+            kubectl describe $pod
+            echo ""
+            echo "Logs for $pod:"
+            kubectl logs $pod --all-containers --tail=200 || true
+            echo ""
+          done
+          echo ""
+          echo "=== CSI Driver Pods Status ==="
+          kubectl get pods -n kube-system -l component=nodeplugin -o wide || true
+          echo ""
+          echo "=== CSI Driver Nodeplugin Logs ==="
+          kubectl get pods -n kube-system -l component=nodeplugin -o name | while read pod; do
+            echo "Logs for $pod (csi-plugin container):"
+            kubectl logs -n kube-system $pod -c csi-plugin --tail=500 2>&1 || echo "Failed to get csi-plugin logs for $pod"
+            echo ""
+          done
+          echo ""
+          echo "=== Events ==="
+          kubectl get events --sort-by='.lastTimestamp' -A
+      - name: Uninstall the CSI Driver
+        if: always()
+        run: helm uninstall -n kube-system ${HELM_NAME} --wait

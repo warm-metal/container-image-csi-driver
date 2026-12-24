@@ -34,6 +34,20 @@ kubectl -n kube-system create secret docker-registry warmmetal2 \
 kubectl create sa warmmetal
 kubectl patch sa warmmetal -p '{"imagePullSecrets": [{"name": "warmmetal"}]}'
 
+echo "Push additional distinct-tag copies of the simple-fs test image"
+# These are only needed by manifests/bounded-parallelism-distinct-images.yaml,
+# which pulls several *distinct* image references concurrently (one per Job)
+# to exercise --max-concurrent-image-pulls. They're cheap to push here (same
+# already-pulled local image, just retagged) and harmless for workflows that
+# don't set --max-concurrent-image-pulls, since unused tags are simply never
+# referenced by any other manifest.
+docker login -u ${REGISTRY_USERNAME} -p ${REGISTRY_PASSWORD} localhost:5000
+for tag in bounded-pulls-1 bounded-pulls-2 bounded-pulls-3 bounded-pulls-4; do
+  docker tag localhost:5000/warmmetal/container-image-csi-driver-test:simple-fs \
+    localhost:5000/warmmetal/container-image-csi-driver-test:${tag}
+  docker push localhost:5000/warmmetal/container-image-csi-driver-test:${tag}
+done
+
 for i in ${TestBase}/manifests/*.yaml; do
   lib::run_test_job $i
 done

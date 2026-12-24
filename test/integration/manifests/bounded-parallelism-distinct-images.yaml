@@ -1,0 +1,177 @@
+# Five separate Jobs (five separate Pods), each pulling a *distinct* image
+# reference via its own ephemeral CSI volume, applied together by
+# lib::run_test_job (see cases.sh / hack/lib/utils.sh). Using five separate
+# Pods rather than five volumes in one Pod matters here: it reproduces the
+# actual production scenario bounded parallelism targets (several pods
+# landing on one node at once, each wanting a different image), which
+# triggers five independent, concurrent NodePublishVolume calls into the
+# single node plugin instance on this node.
+#
+# The four "bounded-pulls-N" tags are additional tags of the same underlying
+# simple-fs test image content, pushed to the local private registry by
+# cases.sh specifically for this manifest (see cases.sh for why). Each tag is
+# still a *distinct* image reference, so the CRI/containerd client issues a
+# separate PullImage call per tag - exercising the same code path
+# (NodeServer.newPuller -> remoteimage.BoundedPuller, when
+# --max-concurrent-image-pulls is set) as five genuinely different images
+# would, without needing five separate test image Dockerfiles.
+#
+# This is a correctness/no-deadlock/no-leaked-slot check: it asserts all five
+# Jobs reach Completed within the existing per-job timeout
+# (lib::run_test_job's `kubectl wait --timeout=5m`), proving bounded
+# parallelism doesn't break concurrent distinct-image pulls or get stuck.
+# It intentionally does not assert that exactly N pulls ran concurrently at
+# any instant - that precise bound is already covered by
+# pkg/remoteimage/bounded_test.go and cmd/plugin/bounded_pull_test.go at the
+# unit-test level, using a mock Puller with controllable delay. kind's local
+# registry and tiny test images pull fast enough that a reliable, non-flaky
+# timing assertion isn't practical at this layer.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bounded-parallelism-distinct-image-1
+spec:
+  template:
+    metadata:
+      name: bounded-parallelism-distinct-image-1
+    spec:
+      containers:
+        - name: bounded-parallelism-distinct-image-1
+          image: docker.io/warmmetal/container-image-csi-driver-test:check-fs
+          env:
+            - name: TARGET
+              value: /target
+          volumeMounts:
+            - mountPath: /target
+              name: target
+      restartPolicy: Never
+      volumes:
+        - name: target
+          csi:
+            driver: container-image.csi.k8s.io
+            nodePublishSecretRef:
+              name: warmmetal
+            volumeAttributes:
+              image: "private-registry:5000/warmmetal/container-image-csi-driver-test:simple-fs"
+              pullAlways: "true"
+  backoffLimit: 0
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bounded-parallelism-distinct-image-2
+spec:
+  template:
+    metadata:
+      name: bounded-parallelism-distinct-image-2
+    spec:
+      containers:
+        - name: bounded-parallelism-distinct-image-2
+          image: docker.io/warmmetal/container-image-csi-driver-test:check-fs
+          env:
+            - name: TARGET
+              value: /target
+          volumeMounts:
+            - mountPath: /target
+              name: target
+      restartPolicy: Never
+      volumes:
+        - name: target
+          csi:
+            driver: container-image.csi.k8s.io
+            nodePublishSecretRef:
+              name: warmmetal
+            volumeAttributes:
+              image: "private-registry:5000/warmmetal/container-image-csi-driver-test:bounded-pulls-1"
+              pullAlways: "true"
+  backoffLimit: 0
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bounded-parallelism-distinct-image-3
+spec:
+  template:
+    metadata:
+      name: bounded-parallelism-distinct-image-3
+    spec:
+      containers:
+        - name: bounded-parallelism-distinct-image-3
+          image: docker.io/warmmetal/container-image-csi-driver-test:check-fs
+          env:
+            - name: TARGET
+              value: /target
+          volumeMounts:
+            - mountPath: /target
+              name: target
+      restartPolicy: Never
+      volumes:
+        - name: target
+          csi:
+            driver: container-image.csi.k8s.io
+            nodePublishSecretRef:
+              name: warmmetal
+            volumeAttributes:
+              image: "private-registry:5000/warmmetal/container-image-csi-driver-test:bounded-pulls-2"
+              pullAlways: "true"
+  backoffLimit: 0
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bounded-parallelism-distinct-image-4
+spec:
+  template:
+    metadata:
+      name: bounded-parallelism-distinct-image-4
+    spec:
+      containers:
+        - name: bounded-parallelism-distinct-image-4
+          image: docker.io/warmmetal/container-image-csi-driver-test:check-fs
+          env:
+            - name: TARGET
+              value: /target
+          volumeMounts:
+            - mountPath: /target
+              name: target
+      restartPolicy: Never
+      volumes:
+        - name: target
+          csi:
+            driver: container-image.csi.k8s.io
+            nodePublishSecretRef:
+              name: warmmetal
+            volumeAttributes:
+              image: "private-registry:5000/warmmetal/container-image-csi-driver-test:bounded-pulls-3"
+              pullAlways: "true"
+  backoffLimit: 0
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bounded-parallelism-distinct-image-5
+spec:
+  template:
+    metadata:
+      name: bounded-parallelism-distinct-image-5
+    spec:
+      containers:
+        - name: bounded-parallelism-distinct-image-5
+          image: docker.io/warmmetal/container-image-csi-driver-test:check-fs
+          env:
+            - name: TARGET
+              value: /target
+          volumeMounts:
+            - mountPath: /target
+              name: target
+      restartPolicy: Never
+      volumes:
+        - name: target
+          csi:
+            driver: container-image.csi.k8s.io
+            nodePublishSecretRef:
+              name: warmmetal
+            volumeAttributes:
+              image: "private-registry:5000/warmmetal/container-image-csi-driver-test:bounded-pulls-4"
+              pullAlways: "true"
+  backoffLimit: 0
