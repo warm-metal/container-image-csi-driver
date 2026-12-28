@@ -91,6 +91,18 @@ func (c *MockImageServiceClient) StreamImages(ctx context.Context, in *criapi.St
 	return nil, fmt.Errorf("StreamImages not implemented")
 }
 
+func (c *MockImageServiceClient) PullSecurityProfile(ctx context.Context, in *criapi.PullSecurityProfileRequest, opts ...grpc.CallOption) (*criapi.PullSecurityProfileResponse, error) {
+	return nil, fmt.Errorf("PullSecurityProfile not implemented")
+}
+
+func (c *MockImageServiceClient) ListSecurityProfiles(ctx context.Context, in *criapi.ListSecurityProfilesRequest, opts ...grpc.CallOption) (*criapi.ListSecurityProfilesResponse, error) {
+	return nil, fmt.Errorf("ListSecurityProfiles not implemented")
+}
+
+func (c *MockImageServiceClient) RemoveSecurityProfile(ctx context.Context, in *criapi.RemoveSecurityProfileRequest, opts ...grpc.CallOption) (*criapi.RemoveSecurityProfileResponse, error) {
+	return nil, fmt.Errorf("RemoveSecurityProfile not implemented")
+}
+
 func (c *MockImageServiceClient) ImageFsInfo(ctx context.Context, in *criapi.ImageFsInfoRequest, opts ...grpc.CallOption) (*criapi.ImageFsInfoResponse, error) {
 	resp := new(criapi.ImageFsInfoResponse)
 	resp.ImageFilesystems = []*criapi.FilesystemUsage{}
