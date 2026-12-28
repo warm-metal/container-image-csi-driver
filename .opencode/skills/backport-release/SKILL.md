@@ -29,7 +29,12 @@ gh release list --repo warm-metal/container-image-csi-driver --limit 6
 ```
 
 - The latest `v1.2.N` release notes say `Backported from vX.Y.Z`. That v2 tag is the lower
-  bound: everything after it on main is "newer".
+  bound: everything after it on main is "newer". Keep that line's exact format
+  (`Backported from vX.Y.Z (changes since vA.B.C).`): `list-candidates.py` parses it.
+- If `git fetch --tags` says `would clobber existing tag`, a v2 tag was moved after you
+  created it locally (v2.1.15 was). Compare `git rev-parse vX.Y.Z` with
+  `git ls-remote origin refs/tags/vX.Y.Z`, then use `git fetch origin --tags --force` if the
+  remote is right. The release is normally tagged on the version-bump commit.
 - Do **not** use `git cherry` or SHA comparison to decide what is missing. Earlier backports
   were cherry-picked and rewritten, so nearly every commit shows as missing. Match by PR
   number or subject instead.
@@ -48,14 +53,19 @@ Output is `ACTION  SHA  SUBJECT  FILES`, oldest first:
 | `PICK` | backport it |
 | `REVIEW` | backport it, but it touches `images-build-and-push.yaml`, so expect a conflict |
 | `SKIP` | main-only tooling or versioning, do not backport |
-| `PRESENT` | already on the release branch |
+| `PRESENT` | already on the release branch (same PR number) |
 
 The script's `SKIP` rules are heuristics. Read the list yourself before presenting it. These
 are normally skipped:
 
-- `Update version to v2.x.y`: replaced by our own v1.2.x bump (step 5).
+- `Update version to v2.x.y` / `Update Makefile and chart version to v2.x.y`: replaced by our own
+  v1.2.x bump (step 5). Cherry-picking one conflicts in `Makefile` and `Chart.yaml`.
+- Commits that only touch `.opencode/`: skills live on main only.
 - `.github/dependabot.yml` changes: main-only config.
 - Commits that edit the `backport-release` job in `images-build-and-push.yaml`: main-only tooling.
+
+`PRESENT` is matched by PR number only. Dependabot subjects are identical across PRs, so never
+trust a subject match: confirm with `git log origin/release-v1.2.x --grep '#<pr>'`.
 
 Present the user a table grouped as runtime fixes, dependency bumps and skipped, with a
 **one-line summary per commit**, and call out risks (see "Things to flag"). Wait for approval.
@@ -70,6 +80,9 @@ for c in <shas oldest-first>; do
   git cherry-pick -x "$c" || { echo "CONFLICT at $c"; git status --short | grep -E '^(UU|AA|DU|UD)'; break; }
 done
 ```
+
+Do not pre-check conflicts with `git merge-tree`. Using each commit's parent as the merge base
+reported conflicts that never happened. The cherry-pick loop already stops at the first one.
 
 Always apply oldest first and stop at the first conflict. After resolving, run
 `GIT_EDITOR=true git cherry-pick --continue` and resume with the remaining SHAs.
@@ -133,7 +146,7 @@ GOOS=linux GOARCH=arm64 go test -c -o /dev/null ./cmd/plugin/   # test compile c
   That is expected and not caused by the backport.
 - Unit tests for `containerd` and `cmd/plugin` cannot run on darwin. If Docker is available,
   run `go test ./...` in a `golang` Linux container. If not, say clearly that tests were
-  compile-checked only.
+  compile-checked only, and that the pushed image build and CI integration runs are the real check.
 - Diff the workflow against main to confirm divergences survived:
   `git diff origin/main -- .github/workflows/images-build-and-push.yaml`.
 
@@ -153,6 +166,10 @@ git push origin release-v1.2.x
 - If `gh release create` makes the tag, `git log v1.2.17..v1.2.N` fails locally until you
   `git fetch origin --tags`. Compute the notes **before** creating the release, using
   `v1.2.<prev>..HEAD`, or the release body comes out empty.
+
+Dependabot subjects are identical, so the generated list is three or four indistinguishable lines.
+Write a short **Notable** section by hand (what moved, and any chart or `go` directive changes)
+above the raw list. Check names against the diff (`git show <sha> -- charts`) before writing them.
 
 ```sh
 NOTES=$(git log --no-merges --format='- %s' v1.2.<prev>..HEAD | grep -v 'bump version to')
@@ -192,5 +209,9 @@ git worktree remove "$WT"      # offer this, do not do it silently
   `test/e2e/go.mod` lag further. Mention the mismatch; fix it on `main` first, then backport.
 - A bump to a **new Go minor** (e.g. 1.26 to 1.27) on a patch release is notable. Say so
   rather than letting it pass silently.
+- A **Kubernetes, containerd or CRI minor bump** (e.g. k8s 0.37 to 0.38) is a bigger runtime
+  change than a normal patch backport. Interface additions can break hand-written mocks:
+  v2.1.15 needed new `MockImageServiceClient` methods from `cri-api` 0.38. Check the picked
+  commits include the matching fix.
 - `values*.yaml` / chart template changes alter deployed manifests. Call them out.
 - Release notes should name the real user-facing fixes first, then group the dependency bumps.

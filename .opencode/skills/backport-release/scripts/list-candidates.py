@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """List commits on main that still need backporting to release-v1.2.x.
 
-Compares by PR number / subject (not patch-id) because earlier backports were
-cherry-picked and rewritten, so `git cherry` reports almost everything as missing.
+Compares by PR number (not patch-id) because earlier backports were cherry-picked
+and rewritten, so `git cherry` reports almost everything as missing. Subject is only
+used for commits that have no PR number: Dependabot subjects are identical across
+PRs, so matching on subject hides commits that are still missing.
 
 Usage:
   list-candidates.py [--since vX.Y.Z] [--main origin/main] [--release origin/release-v1.2.x]
@@ -14,7 +16,7 @@ Output (tab separated, oldest first):  ACTION  SHA  SUBJECT  [FILES]
   PICK    backport this
   REVIEW  backport, but expect a conflict (touches release-diverged files)
   SKIP    main-only tooling / versioning, do not backport
-  PRESENT already on the release branch (same PR number or subject)
+  PRESENT already on the release branch (same PR number; subject only if no PR number)
 """
 import argparse
 import re
@@ -47,14 +49,14 @@ def pr_of(subject):
     return m.group(1) if m else None
 
 
-def strip_pr(subject):
-    return re.sub(r"\s*\(#\d+\)\s*$", "", subject)
-
-
 def classify(subject, files):
     only = set(files)
     if re.match(r"^Update version to v2\.", subject):
         return "SKIP"  # replaced by our own v1.2.x bump
+    if only and only <= {"Makefile", "charts/warm-metal-csi-driver/Chart.yaml"} and re.search(r"version", subject, re.I):
+        return "SKIP"  # main version bump, replaced by our own v1.2.x bump
+    if only and all(f.startswith(".opencode/") for f in only):
+        return "SKIP"  # skills/tooling live on main only
     if only and only <= {".github/dependabot.yml"}:
         return "SKIP"  # dependabot config is main-only
     if re.search(r"backport", subject, re.I) and only <= {".github/workflows/images-build-and-push.yaml"}:
@@ -79,14 +81,14 @@ def main():
     base = git("merge-base", a.main, a.release)
     rel = [l.split("|", 1) for l in git("log", "--no-merges", "--format=%h|%s", f"{base}..{a.release}").splitlines()]
     rel_prs = {pr_of(s) for _, s in rel if pr_of(s)}
-    rel_subjects = {strip_pr(s) for _, s in rel}
+    rel_subjects = {s for _, s in rel}
 
     shas = git("log", "--no-merges", "--reverse", "--format=%h", f"{since}..{a.main}").splitlines()
     for sha in shas:
         subject = git("log", "-1", "--format=%s", sha)
         files = git("show", "--name-only", "--format=", sha).splitlines()
         pr = pr_of(subject)
-        if (pr and pr in rel_prs) or strip_pr(subject) in rel_subjects:
+        if (pr and pr in rel_prs) or (not pr and subject in rel_subjects):
             action = "PRESENT"
         else:
             action = classify(subject, files)
