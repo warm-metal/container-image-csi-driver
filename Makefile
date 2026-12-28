@@ -1,4 +1,4 @@
-VERSION ?= v1.2.18
+VERSION ?= v1.2.19
 
 IMAGE_BUILDER ?= docker
 IMAGE_BUILD_CMD ?= buildx
