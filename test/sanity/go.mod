@@ -2,7 +2,7 @@ module container-image
 
 go 1.26.7
 
-require github.com/kubernetes-csi/csi-test/v5 v5.6.0
+require github.com/kubernetes-csi/csi-test/v5 v5.7.0
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
@@ -10,10 +10,10 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/pprof v0.0.0-20261211224611-a146631e369a // indirect
+	github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/onsi/ginkgo/v2 v2.39.1 // indirect
-	github.com/onsi/gomega v1.45.0 // indirect
+	github.com/onsi/ginkgo/v2 v2.40.3 // indirect
+	github.com/onsi/gomega v1.47.2 // indirect
 	go.uber.org/mock v0.6.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/mod v0.44.0 // indirect
