@@ -1,4 +1,4 @@
-FROM alpine:3.24.3
+FROM alpine:3.25.1
 ENV TARGET=""
 WORKDIR /
 # Ensure we have the latest packages including libssl and remove cache
